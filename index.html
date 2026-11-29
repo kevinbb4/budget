@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -56,6 +57,12 @@ main{max-width:430px;margin:0 auto;padding:calc(12px + var(--safe-top)) 16px cal
 .empty{text-align:center;padding:40px 20px;color:var(--mut);font-size:15px}
 .group{font-size:13px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.02em;padding:16px 16px 6px;background:var(--bg)}
 .note{font-size:14px;color:var(--mut);margin-bottom:14px}
+.debt-card{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);margin-bottom:12px;overflow:hidden}
+.debt-card .debt-head{padding:14px 16px 10px;font-size:13px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.03em;border-bottom:1px solid var(--line)}
+.debt-card .row:last-child{border-bottom:0}
+.row[data-edit]{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.btnrow{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}.btnrow .primary{margin-top:0}
+.primary.cancel{background:var(--card);color:var(--acc)}
 nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding:4px 0 var(--safe-bot);z-index:50}
 nav button{flex:1;background:none;border:0;color:var(--mut);font-size:10px;font-weight:500;padding:6px 0 8px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px}
 nav button svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
@@ -91,6 +98,18 @@ body.setup nav,body.setup .top button{display:none}
 
   <section id="log" class="t"><select class="picker" id="lm"></select><div class="list" id="ll"></div></section>
 
+  <section id="edit" class="t">
+    <div class="form-card">
+      <div class="field"><label>Date</label><input type="date" id="ed"></div>
+      <div class="field"><label>Category</label><select id="ec"></select></div>
+      <div class="field"><label>Amount</label><input type="number" id="ea" inputmode="decimal" step="0.01" placeholder="0.00"></div>
+      <div class="field"><label>Paid from</label><select id="ep"></select></div>
+      <div class="field"><label>Note</label><input id="en" placeholder="Optional"></div>
+    </div>
+    <div class="btnrow"><button class="primary cancel" id="ecancel">Cancel</button><button class="primary" id="eupdate">Update</button></div>
+    <p class="msg" id="emsg"></p>
+  </section>
+
   <section id="bud" class="t">
     <select class="picker" id="bm"></select><div id="bc"></div>
     <div class="section-label">Categories</div><div class="list" id="bl"></div>
@@ -100,7 +119,7 @@ body.setup nav,body.setup .top button{display:none}
   <section id="yr" class="t"><select class="picker" id="ym"></select><div id="yl"></div></section>
 
   <section id="dbt" class="t">
-    <div class="section-label">Debts &amp; savings</div><div class="list" id="dl"></div>
+    <div id="dl"></div>
     <div class="section-label">Provisions</div><div class="list" id="pl"></div>
     <button class="primary sec" id="disc">Disconnect this device</button>
   </section>
@@ -143,7 +162,7 @@ function load(){
 function render(){
   const lm=$("lm").value,bm=$("bm").value,ym=$("ym").value;
   const L=D.txs.filter(t=>mk(t.d)===lm).sort((a,b)=>b.d.localeCompare(a.d));
-  $("ll").innerHTML=L.length?L.map(t=>`<div class="row"><div class="left"><div class="title">${esc(t.c)}</div><span class="meta">${t.d.slice(8,10)}/${t.d.slice(5,7)} · ${esc(t.p)}${t.n?" · "+esc(t.n):""}</span></div><div style="display:flex;align-items:center"><span class="amt">${gbp(t.a)}</span><button class="del" data-del="${t.r}">✕</button></div></div>`).join(""):'<div class="empty">No transactions this month</div>';
+  $("ll").innerHTML=L.length?L.map(t=>`<div class="row" data-edit="${t.r}"><div class="left"><div class="title">${esc(t.c)}</div><span class="meta">${t.d.slice(8,10)}/${t.d.slice(5,7)} · ${esc(t.p)}${t.n?" · "+esc(t.n):""}</span></div><div style="display:flex;align-items:center"><span class="amt">${gbp(t.a)}</span><button class="del" data-del="${t.r}">✕</button></div></div>`).join(""):'<div class="empty">No transactions this month</div>';
 
   const A={};
   D.txs.filter(t=>mk(t.d)===bm&&t.p!=="Provisions account").forEach(t=>A[t.c]=(A[t.c]||0)+t.a);
@@ -175,13 +194,23 @@ function render(){
   D.cats.forEach(c=>{if(!Y[c[0]]||c[1]==="C")return;y+=`<div class="row"><span class="title">${esc(c[0])}</span><span class="amt">${gbp(Y[c[0]])}</span></div>`});
   $("yl").innerHTML=y+"</div>";
 
-  const dr=D.debts.filter(r=>r[0]&&r[1]!=="");
-  $("dl").innerHTML=dr.length?dr.map(r=>`<div class="row"><span class="title">${esc(r[0])}</span><span class="amt">${esc(r[1])}</span></div>`).join(""):'<div class="empty">No debt data</div>';
+  // Same rows, same order as the plain list. Only change: a new card starts at each heading on the Debts tab.
+  const dcards=[];let dcur=null;
+  D.debts.forEach(r=>{
+    const l=String(r[0]||"").trim(),v=r[1]==null?"":String(r[1]).trim();
+    if(!l)return;
+    if(v===""){if(l===l.toUpperCase()&&/[A-Z]/.test(l)&&l.length<60){dcur={title:l,rows:[]};dcards.push(dcur)}return}
+    if(!dcur){dcur={title:"Debts & savings",rows:[]};dcards.push(dcur)}
+    dcur.rows.push([l,v]);
+  });
+  const shown=dcards.filter(c=>c.rows.length);
+  $("dl").innerHTML=shown.length?shown.map(c=>`<div class="debt-card"><div class="debt-head">${esc(c.title)}</div>${c.rows.map(([l,v])=>`<div class="row"><span class="title">${esc(l)}</span><span class="amt">${esc(v)}</span></div>`).join("")}</div>`).join(""):'<div class="empty">No debt data</div>';
   const pr=D.prov.filter(r=>r[0]&&r[4]);
   $("pl").innerHTML=pr.length?pr.map(r=>`<div class="row"><span class="title">${esc(r[0])}</span><span class="amt">${esc(r[4])}</span></div>`).join(""):'<div class="empty">No provisions data</div>';
 }
 
 document.addEventListener("click",e=>{
+  if(Date.now()-editAt<500)return;
   const t=e.target.closest("[data-t],[data-del]")||e.target;
   if(t.dataset&&t.dataset.t){
     document.querySelectorAll(".t,nav button").forEach(x=>x.classList.remove("on"));
@@ -211,6 +240,32 @@ $("sc").onclick=()=>{
   conn={url:u,key:k};localStorage.setItem(LS,JSON.stringify(conn));showApp();load();
 };
 $("disc").onclick=()=>{if(confirm("Disconnect this device?")){localStorage.removeItem(LS);location.reload()}};
+let editRow=null,editOrig=null,editAt=0,lpT=null;
+const goLog=()=>document.querySelector('nav button[data-t="log"]').click();
+function openEdit(row){
+  const t=D.txs.find(x=>x.r===row);if(!t)return;
+  editRow=row;editAt=Date.now();editOrig={d:t.d,c:t.c,a:t.a};
+  $("ec").innerHTML=$("c").innerHTML;$("ep").innerHTML=$("p").innerHTML;
+  if(![...$("ec").options].some(o=>o.value===t.c))$("ec").insertAdjacentHTML("afterbegin",`<option>${esc(t.c)}</option>`);
+  if(![...$("ep").options].some(o=>o.value===t.p))$("ep").insertAdjacentHTML("afterbegin",`<option>${esc(t.p)}</option>`);
+  $("ed").value=t.d;$("ec").value=t.c;$("ea").value=t.a;$("ep").value=t.p;$("en").value=t.n||"";$("emsg").textContent="";
+  document.querySelectorAll(".t,nav button").forEach(x=>x.classList.remove("on"));
+  $("edit").classList.add("on");document.querySelector('nav button[data-t="log"]').classList.add("on");$("pageTitle").textContent="Edit";
+}
+const lpStart=e=>{const r=e.target.closest("[data-edit]");if(!r||e.target.closest(".del"))return;clearTimeout(lpT);
+  lpT=setTimeout(()=>{lpT=null;if(navigator.vibrate)navigator.vibrate(15);openEdit(+r.dataset.edit)},500)};
+const lpEnd=()=>{clearTimeout(lpT);lpT=null};
+document.addEventListener("touchstart",lpStart,{passive:true});document.addEventListener("mousedown",lpStart);
+["touchend","touchmove","touchcancel","mouseup"].forEach(ev=>document.addEventListener(ev,lpEnd,{passive:true}));
+document.addEventListener("contextmenu",e=>{if(e.target.closest("[data-edit]"))e.preventDefault()});
+$("ecancel").onclick=()=>{editRow=null;goLog()};
+$("eupdate").onclick=()=>{
+  const a=parseFloat($("ea").value);
+  if(!$("ed").value||!(a>0)){$("emsg").textContent="Enter a date and amount";$("emsg").className="msg err";return}
+  $("emsg").textContent="Saving…";$("emsg").className="msg";
+  api("updateTx",editRow,{d:$("ed").value,c:$("ec").value,n:$("en").value.trim(),a:a,p:$("ep").value},editOrig)
+    .then(()=>{editRow=null;load();goLog()}).catch(e=>{$("emsg").textContent="";fail(e)});
+};
 $("rf").onclick=load;$("d").value=today;
 (()=>{
   const mn=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"],o=[];
