@@ -63,6 +63,17 @@ main{max-width:430px;margin:0 auto;padding:calc(12px + var(--safe-top)) 16px cal
 .row[data-edit]{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .btnrow{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}.btnrow .primary{margin-top:0}
 .primary.cancel{background:var(--card);color:var(--acc)}
+.row{transition:transform .15s ease,background .15s ease}
+.row.pressing{transform:scale(.985)}.row.held{background:rgba(120,120,128,.14)}
+.t.on.push{animation:pushin .32s cubic-bezier(.2,.8,.2,1)}.t.on.pop{animation:popin .32s cubic-bezier(.2,.8,.2,1)}
+@keyframes pushin{from{opacity:0;transform:translateX(32px)}to{opacity:1;transform:none}}
+@keyframes popin{from{opacity:0;transform:translateX(-32px)}to{opacity:1;transform:none}}
+#menuwrap{position:fixed;inset:0;z-index:100;display:none;background:rgba(0,0,0,.12)}#menuwrap.on{display:block}
+.menu{position:absolute;width:200px;background:var(--card);border-radius:14px;box-shadow:0 8px 30px rgba(0,0,0,.22);overflow:hidden;transform-origin:top right;animation:menuin .16s cubic-bezier(.2,.8,.2,1)}
+@keyframes menuin{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:none}}
+.menu button{display:flex;width:100%;justify-content:space-between;align-items:center;padding:14px 16px;border:0;background:none;font:inherit;font-size:17px;color:var(--ink);cursor:pointer;border-bottom:1px solid var(--line)}
+.menu button:last-child{border-bottom:0}.menu button.d{color:var(--red)}.menu button:active{background:var(--bg)}
+.menu svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding:4px 0 var(--safe-bot);z-index:50}
 nav button{flex:1;background:none;border:0;color:var(--mut);font-size:10px;font-weight:500;padding:6px 0 8px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px}
 nav button svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
@@ -132,6 +143,11 @@ body.setup nav,body.setup .top button{display:none}
   <button data-t="yr" data-title="Year"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>Year</button>
   <button data-t="dbt" data-title="Debts"><svg viewBox="0 0 24 24"><path d="M12 3v18M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>Debts</button>
 </nav>
+
+<div id="menuwrap"><div class="menu" id="menu">
+  <button data-act="edit">Edit<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></svg></button>
+  <button data-act="del" class="d">Delete<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12h10l1-12M9 7V4h6v3"/></svg></button>
+</div></div>
 
 <script>
 const $=i=>document.getElementById(i),LS="budget-conn";
@@ -241,7 +257,7 @@ $("sc").onclick=()=>{
 };
 $("disc").onclick=()=>{if(confirm("Disconnect this device?")){localStorage.removeItem(LS);location.reload()}};
 let editRow=null,editOrig=null,editAt=0,lpT=null;
-const goLog=()=>document.querySelector('nav button[data-t="log"]').click();
+const goLog=()=>{$("log").classList.add("pop");document.querySelector('nav button[data-t="log"]').click();setTimeout(()=>$("log").classList.remove("pop"),450)};
 function openEdit(row){
   const t=D.txs.find(x=>x.r===row);if(!t)return;
   editRow=row;editAt=Date.now();editOrig={d:t.d,c:t.c,a:t.a};
@@ -250,11 +266,28 @@ function openEdit(row){
   if(![...$("ep").options].some(o=>o.value===t.p))$("ep").insertAdjacentHTML("afterbegin",`<option>${esc(t.p)}</option>`);
   $("ed").value=t.d;$("ec").value=t.c;$("ea").value=t.a;$("ep").value=t.p;$("en").value=t.n||"";$("emsg").textContent="";
   document.querySelectorAll(".t,nav button").forEach(x=>x.classList.remove("on"));
-  $("edit").classList.add("on");document.querySelector('nav button[data-t="log"]').classList.add("on");$("pageTitle").textContent="Edit";
+  $("edit").classList.add("on","push");document.querySelector('nav button[data-t="log"]').classList.add("on");$("pageTitle").textContent="Edit";
 }
-const lpStart=e=>{const r=e.target.closest("[data-edit]");if(!r||e.target.closest(".del"))return;clearTimeout(lpT);
-  lpT=setTimeout(()=>{lpT=null;if(navigator.vibrate)navigator.vibrate(15);openEdit(+r.dataset.edit)},500)};
-const lpEnd=()=>{clearTimeout(lpT);lpT=null};
+let lpRow=null,menuRow=null,menuEl=null,menuAt=0;
+const lpStart=e=>{const r=e.target.closest("[data-edit]");if(!r||e.target.closest(".del"))return;clearTimeout(lpT);lpRow=r;r.classList.add("pressing");
+  lpT=setTimeout(()=>{lpT=null;if(navigator.vibrate)navigator.vibrate(15);openMenu(r,+r.dataset.edit)},450)};
+const lpEnd=()=>{clearTimeout(lpT);lpT=null;if(lpRow)lpRow.classList.remove("pressing")};
+function openMenu(rowEl,row){
+  menuRow=row;menuEl=rowEl;menuAt=Date.now();editAt=Date.now();
+  rowEl.classList.remove("pressing");rowEl.classList.add("held");
+  const m=$("menu");$("menuwrap").classList.add("on");
+  const rc=rowEl.getBoundingClientRect(),mh=m.offsetHeight||100;
+  let top=rc.bottom+6;if(top+mh>innerHeight-90)top=Math.max(12,rc.top-mh-6);
+  m.style.left=Math.min(innerWidth-212,Math.max(12,rc.right-212))+"px";m.style.top=top+"px";
+}
+function closeMenu(){$("menuwrap").classList.remove("on");if(menuEl)menuEl.classList.remove("held");menuEl=null}
+$("menuwrap").addEventListener("click",e=>{
+  if(Date.now()-menuAt<450)return;
+  const b=e.target.closest("[data-act]"),row=menuRow;closeMenu();
+  if(!b)return;
+  if(b.dataset.act==="edit")openEdit(row);
+  else if(confirm("Delete this transaction?"))api("deleteTx",row).then(load).catch(fail);
+});
 document.addEventListener("touchstart",lpStart,{passive:true});document.addEventListener("mousedown",lpStart);
 ["touchend","touchmove","touchcancel","mouseup"].forEach(ev=>document.addEventListener(ev,lpEnd,{passive:true}));
 document.addEventListener("contextmenu",e=>{if(e.target.closest("[data-edit]"))e.preventDefault()});
