@@ -1,219 +1,360 @@
-/**
- * Budget Tracker - Google Form logger (v2)
- * Paste into Extensions > Apps Script inside your Google Sheet.
- * Builds a Google Form from your Budget categories and copies every
- * submission into the Transactions tab (columns A-E and H).
- */
 
-const TX_SHEET = 'Transactions';
-const BUDGET_SHEET = 'Budget';
-const LISTS_SHEET = 'Lists';
-const FIRST_ROW = 6;
-const LAST_ROW = 1205;
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Budget</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Budget">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="icon-normal.png">
+<link rel="icon" type="image/png" href="icon-normal.png">
+<style>
+:root{--bg:#f2f2f7;--card:#fff;--ink:#1c1c1e;--mut:#8e8e93;--acc:#007aff;--on:#fff;--line:rgba(60,60,67,.12);--red:#ff3b30;--grn:#34c759;--shadow:0 1px 3px rgba(0,0,0,.04);--radius:16px;--radius-sm:12px;--safe-top:env(safe-area-inset-top,0px);--safe-bot:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#000;--card:#1c1c1e;--ink:#f5f5f7;--acc:#0a84ff;--line:rgba(84,84,88,.35);--red:#ff453a;--grn:#30d158;--shadow:none;color-scheme:dark}}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;min-height:100%}
+main{max-width:430px;margin:0 auto;padding:calc(12px + var(--safe-top)) 16px calc(90px + var(--safe-bot))}
+.top{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;padding:4px 0 12px}
+.top h1{font-size:28px;font-weight:700;letter-spacing:-.03em}
+.icon-btn{width:36px;height:36px;border-radius:50%;border:0;background:var(--card);color:var(--acc);font-size:17px;font-weight:600;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:var(--shadow)}
+.t{display:none}.t.on{display:block;animation:up .22s cubic-bezier(.2,.8,.2,1)}
+@keyframes up{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.section-label{font-size:13px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.02em;margin:24px 0 8px 4px}
+.hero{background:var(--card);border-radius:var(--radius);padding:20px;box-shadow:var(--shadow);margin-bottom:12px}
+.hero-label{font-size:13px;font-weight:500;color:var(--mut);margin-bottom:4px}
+.hero-value{font-size:34px;font-weight:700;letter-spacing:-.03em;line-height:1.1}
+.hero-sub{margin-top:6px;font-size:13px;color:var(--mut)}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:8px}
+.stat{background:var(--card);border-radius:var(--radius-sm);padding:14px 16px;box-shadow:var(--shadow)}
+.stat small{display:block;font-size:12px;font-weight:500;color:var(--mut);margin-bottom:2px}
+.stat b{font-size:20px;font-weight:700;letter-spacing:-.02em}
+.stat .sub{display:block;margin-top:2px;font-size:12px;color:var(--mut)}
+.form-card,.list{background:var(--card);border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow)}
+.field{padding:12px 16px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px}
+.field:last-child{border-bottom:0}
+.field label{flex:0 0 90px;font-size:15px}
+.field input,.field select{flex:1;border:0;background:transparent;font:inherit;color:var(--ink);outline:none;text-align:right;padding:4px 0;-webkit-appearance:none;min-width:0}
+.field select{background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%238e8e93' d='M1.4 0L6 4.6 10.6 0 12 1.4 6 7.4 0 1.4z'/%3E%3C/svg%3E") no-repeat right center;padding-right:18px}
+.field input::placeholder{color:var(--mut)}
+.primary{display:block;width:100%;margin-top:16px;padding:16px;border:0;border-radius:var(--radius);background:var(--acc);color:var(--on);font-size:17px;font-weight:600;cursor:pointer;letter-spacing:-.01em}
+.primary:active{opacity:.85}.primary.sec{background:var(--card);color:var(--red)}
+.msg{margin-top:14px;text-align:center;font-size:14px;color:var(--mut);min-height:20px}.msg.ok{color:var(--grn)}.msg.err{color:var(--red)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border-bottom:1px solid var(--line);min-height:52px}
+.row:last-child{border-bottom:0}.row .left{flex:1;min-width:0}.row .title{font-size:16px}
+.row .meta{display:block;margin-top:2px;font-size:13px;color:var(--mut)}
+.row .amt{font-size:16px;font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
+.del{background:none;border:0;color:var(--red);font-size:18px;padding:4px 0 4px 8px;cursor:pointer;line-height:1;opacity:.7}
+.cat-row{display:block;padding:14px 16px;border-bottom:1px solid var(--line)}.cat-row:last-child{border-bottom:0}
+.cat-top{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}
+.cat-name{font-size:15px}.cat-nums{font-size:14px;font-weight:500;font-variant-numeric:tabular-nums}.cat-nums .of{color:var(--mut);font-weight:400}
+.bar{height:4px;border-radius:2px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--acc);border-radius:2px;transition:width .3s ease}.bar i.over{background:var(--red)}
+.over{color:var(--red)!important}.ok{color:var(--grn)!important}
+.picker{background:var(--card);border-radius:var(--radius-sm);border:0;box-shadow:var(--shadow);padding:12px 14px;font:inherit;color:var(--ink);width:100%;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%238e8e93' d='M1.4 0L6 4.6 10.6 0 12 1.4 6 7.4 0 1.4z'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;margin-bottom:12px}
+.bud-edit input{width:96px;border:0;background:var(--bg);border-radius:8px;padding:8px 10px;font:inherit;text-align:right;color:var(--ink);outline:none}
+.empty{text-align:center;padding:40px 20px;color:var(--mut);font-size:15px}
+.group{font-size:13px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.02em;padding:16px 16px 6px;background:var(--bg)}
+.note{font-size:14px;color:var(--mut);margin-bottom:14px}
+.debt-card{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);margin-bottom:12px;overflow:hidden}
+.debt-card .debt-head{padding:14px 16px 10px;font-size:13px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.03em;border-bottom:1px solid var(--line)}
+.debt-card .row:last-child{border-bottom:0}
+.row[data-edit]{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.btnrow{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}.btnrow .primary{margin-top:0}
+.primary.cancel{background:var(--card);color:var(--acc)}
+.row{transition:transform .15s ease,background .15s ease}
+.row.pressing{transform:scale(.985)}
+#log,#log *,#menuwrap,#menuwrap *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#log select,#log input{-webkit-user-select:auto;user-select:auto}.row.held{background:rgba(120,120,128,.14)}
+.t.on.push{animation:pushin .32s cubic-bezier(.2,.8,.2,1)}.t.on.pop{animation:popin .32s cubic-bezier(.2,.8,.2,1)}
+@keyframes pushin{from{opacity:0;transform:translateX(32px)}to{opacity:1;transform:none}}
+@keyframes popin{from{opacity:0;transform:translateX(-32px)}to{opacity:1;transform:none}}
+#menuwrap{position:fixed;inset:0;z-index:100;display:none;background:rgba(0,0,0,.12)}#menuwrap.on{display:block}
+.menu{position:absolute;width:200px;background:var(--card);border-radius:14px;box-shadow:0 8px 30px rgba(0,0,0,.22);overflow:hidden;transform-origin:top right;animation:menuin .16s cubic-bezier(.2,.8,.2,1)}
+@keyframes menuin{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:none}}
+.menu button{display:flex;width:100%;justify-content:space-between;align-items:center;padding:14px 16px;border:0;background:none;font:inherit;font-size:17px;color:var(--ink);cursor:pointer;border-bottom:1px solid var(--line)}
+.menu button:last-child{border-bottom:0}.menu button.d{color:var(--red)}.menu button:active{background:var(--bg)}
+.menu svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.pig-mini{width:36px;height:36px;border-radius:10px;cursor:pointer}body.setup .pig-mini{display:none}
+.pig-hero{display:flex;align-items:center;gap:16px;background:var(--card);border-radius:var(--radius);padding:14px 16px;box-shadow:var(--shadow);margin-bottom:12px}
+.pig-hero img{width:92px;height:92px;border-radius:20px;flex:none}.pig-title{font-size:17px;font-weight:600}.pig-sub{font-size:13px;color:var(--mut);margin-top:4px;line-height:1.4}
+.sugg{display:none;gap:8px;padding:0 16px 12px;overflow-x:auto;border-bottom:1px solid var(--line);-webkit-overflow-scrolling:touch}
+.chip{flex:none;border:0;border-radius:999px;background:var(--bg);color:var(--acc);font:inherit;font-size:15px;font-weight:500;padding:7px 14px;cursor:pointer}.chip:active{opacity:.6}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding:4px 0 var(--safe-bot);z-index:50}
+nav button{flex:1;background:none;border:0;color:var(--mut);font-size:10px;font-weight:500;padding:6px 0 8px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px}
+nav button svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+nav button.on{color:var(--acc)}nav button.on svg{stroke-width:2}
+body.setup nav,body.setup .top button{display:none}
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><h1 id="pageTitle">Budget</h1><div style="display:flex;align-items:center;gap:10px"><img id="pigMini" class="pig-mini" alt="" src="pig-normal.png"><button class="icon-btn" id="rf" aria-label="Refresh">↻</button></div></div>
 
-const Q_DATE = 'Date';
-const Q_CATEGORY = 'Category';
-const Q_AMOUNT = 'Amount (£)';
-const Q_PAID = 'Paid from';
-const Q_DESC = 'Description (optional)';
+  <section id="setup" class="t">
+    <p class="note">Connect this device to your sheet. You only do this once, and the details stay on this device.</p>
+    <div class="form-card">
+      <div class="field"><label>Web app link</label><input id="su" placeholder="https://script.google.com/…/exec" autocapitalize="off" autocorrect="off"></div>
+      <div class="field"><label>Secret key</label><input id="sk" type="password" placeholder="Your key" autocapitalize="off" autocorrect="off"></div>
+    </div>
+    <button class="primary" id="sc">Connect</button>
+    <p class="msg" id="sm"></p>
+  </section>
 
-function onOpen() {
-  SpreadsheetApp.getUi()
-    .createMenu('Budget Tools')
-    .addItem('1. Create transaction form', 'createForm')
-    .addItem('2. Refresh form dropdowns', 'refreshForm')
-    .addItem('Show form links', 'showLinks')
-    .addToUi();
+  <section id="add" class="t">
+    <div class="form-card">
+      <div class="field"><label>Date</label><input type="date" id="d"></div>
+      <div class="field"><label>Category</label><select id="c"></select></div>
+      <div class="field"><label>Merchant</label><input id="m" placeholder="e.g. Tesco" autocomplete="off" autocapitalize="words" autocorrect="off"></div>
+      <div class="sugg" id="msugg" data-for="m"></div>
+      <div class="field"><label>Amount</label><input type="number" id="a" inputmode="decimal" step="0.01" placeholder="0.00"></div>
+      <div class="field"><label>Paid from</label><select id="p"></select></div>
+      <div class="field"><label>Note</label><input id="n" placeholder="Optional"></div>
+    </div>
+    <button class="primary" id="save">Save Transaction</button>
+    <p class="msg" id="msg"></p>
+  </section>
+
+  <section id="log" class="t"><select class="picker" id="lm"></select><div class="list" id="ll"></div></section>
+
+  <section id="edit" class="t">
+    <div class="form-card">
+      <div class="field"><label>Date</label><input type="date" id="ed"></div>
+      <div class="field"><label>Category</label><select id="ec"></select></div>
+      <div class="field"><label>Merchant</label><input id="em" placeholder="e.g. Tesco" autocomplete="off" autocapitalize="words" autocorrect="off"></div>
+      <div class="sugg" id="emsugg" data-for="em"></div>
+      <div class="field"><label>Amount</label><input type="number" id="ea" inputmode="decimal" step="0.01" placeholder="0.00"></div>
+      <div class="field"><label>Paid from</label><select id="ep"></select></div>
+      <div class="field"><label>Note</label><input id="en" placeholder="Optional"></div>
+    </div>
+    <div class="btnrow"><button class="primary cancel" id="ecancel">Cancel</button><button class="primary" id="eupdate">Update</button></div>
+    <p class="msg" id="emsg"></p>
+  </section>
+
+  <section id="bud" class="t">
+    <select class="picker" id="bm"></select><div id="bc"></div>
+    <div class="section-label">Categories</div><div class="list" id="bl"></div>
+    <div class="section-label">Edit budgets</div><div class="list bud-edit" id="bs"></div>
+  </section>
+
+  <section id="yr" class="t"><select class="picker" id="ym"></select><div id="yl"></div></section>
+
+  <section id="dbt" class="t">
+    <div class="pig-hero"><img id="pigHero" src="pig-normal.png" alt=""><div><div class="pig-title" id="pigTitle"></div><div class="pig-sub" id="pigSub"></div></div></div>
+    <div class="list bud-edit" style="margin-bottom:12px"><div class="row"><span class="title">Emergency fund goal</span><input type="number" step="1" id="efGoal"></div></div>
+    <div id="dl"></div>
+    <div class="section-label">Provisions</div><div class="list" id="pl"></div>
+    <button class="primary sec" id="disc">Disconnect this device</button>
+  </section>
+</main>
+
+<nav>
+  <button data-t="add" class="on" data-title="Add"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Add</button>
+  <button data-t="log" data-title="Activity"><svg viewBox="0 0 24 24"><path d="M9 5h12M9 12h12M9 19h12M4 5h.01M4 12h.01M4 19h.01"/></svg>Activity</button>
+  <button data-t="bud" data-title="Budget"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M9 21V9"/></svg>Budget</button>
+  <button data-t="yr" data-title="Year"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>Year</button>
+  <button data-t="dbt" data-title="Debts"><svg viewBox="0 0 24 24"><path d="M12 3v18M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>Debts</button>
+</nav>
+
+<div id="menuwrap"><div class="menu" id="menu">
+  <button data-act="edit">Edit<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></svg></button>
+  <button data-act="del" class="d">Delete<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12h10l1-12M9 7V4h6v3"/></svg></button>
+</div></div>
+
+<script>
+const $=i=>document.getElementById(i),LS="budget-conn";
+let D={cats:[],paid:[],txs:[],debts:[],prov:[]},conn=null;
+try{conn=JSON.parse(localStorage.getItem(LS))}catch(e){}
+const KM={Income:"I",Spending:"S","Debt payment":"D","Card payment":"C",Transfer:"T"};
+const gbp=n=>(n<0?"−":"")+"£"+Math.abs(n).toLocaleString("en-GB",{minimumFractionDigits:2,maximumFractionDigits:2});
+const esc=s=>String(s).replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
+const mk=d=>d.slice(0,7),today=new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
+function api(action,...args){
+  return fetch(conn.url,{method:"POST",redirect:"follow",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({key:conn.key,action:action,args:args})})
+    .then(r=>r.json()).then(j=>{if(!j.ok)throw new Error(j.error);return j.data});
+}
+const fail=e=>{const m=String(e&&e.message||e);if(/authoris/i.test(m)){alert("The key was not accepted. Check it matches the one in your script.");showSetup()}else alert("Could not reach the sheet: "+m)};
+function showSetup(){document.body.classList.add("setup");document.querySelectorAll(".t").forEach(x=>x.classList.remove("on"));$("setup").classList.add("on");$("pageTitle").textContent="Connect"}
+function showApp(){document.body.classList.remove("setup");document.querySelectorAll(".t,nav button").forEach(x=>x.classList.remove("on"));$("add").classList.add("on");document.querySelector('nav button[data-t="add"]').classList.add("on");$("pageTitle").textContent="Add"}
+
+function load(){
+  api("appData").then(r=>{
+    D=r;D.cats=D.cats.map(c=>[c[0],KM[c[1]]||"S",c[2],c[3]]);
+    const s=$("c").value,p=$("p").value;
+    $("c").innerHTML=D.cats.map(c=>`<option>${esc(c[0])}</option>`).join("");
+    $("p").innerHTML=D.paid.map(x=>`<option>${esc(x)}</option>`).join("");
+    if(s)$("c").value=s;if(p)$("p").value=p;render();
+  }).catch(fail);
 }
 
-function getCategories_() {
-  const sh = ss_().getSheetByName(BUDGET_SHEET);
-  const values = sh.getRange(FIRST_ROW, 1, 200, 1).getValues();
-  const out = [];
-  for (let i = 0; i < values.length; i++) {
-    const v = String(values[i][0]).trim();
-    if (!v) break;
-    out.push(v);
-  }
-  return out;
-}
+function render(){
+  const lm=$("lm").value,bm=$("bm").value,ym=$("ym").value;
+  const L=D.txs.filter(t=>mk(t.d)===lm).sort((a,b)=>b.d.localeCompare(a.d));
+  $("ll").innerHTML=L.length?L.map(t=>`<div class="row" data-edit="${t.r}"><div class="left"><div class="title">${esc(t.c)}</div><span class="meta">${t.d.slice(8,10)}/${t.d.slice(5,7)} · ${t.m?esc(t.m)+" · ":""}${esc(t.p)}${t.n?" · "+esc(t.n):""}</span></div><div style="display:flex;align-items:center"><span class="amt">${gbp(t.a)}</span><button class="del" data-del="${t.r}">✕</button></div></div>`).join(""):'<div class="empty">No transactions this month</div>';
 
-function getPaidFrom_() {
-  const sh = ss_().getSheetByName(LISTS_SHEET);
-  return sh.getRange('D5:D14').getValues().flat().map(String).filter(String);
-}
+  const A={};
+  D.txs.filter(t=>mk(t.d)===bm&&t.p!=="Provisions account").forEach(t=>A[t.c]=(A[t.c]||0)+t.a);
+  const tot=k=>D.cats.filter(c=>c[1]===k).reduce((s,c)=>[s[0]+c[3],s[1]+(A[c[0]]||0)],[0,0]);
+  const I=tot("I"),o=[0,0];
+  ["S","D","T"].forEach(k=>{const x=tot(k);o[0]+=x[0];o[1]+=x[1]});
+  const left=I[1]-o[1];
+  $("bc").innerHTML=`<div class="hero"><div class="hero-label">Left over</div><div class="hero-value ${left<0?"over":"ok"}">${gbp(left)}</div><div class="hero-sub">Planned ${gbp(I[0]-o[0])}</div></div><div class="stats"><div class="stat"><small>Income</small><b>${gbp(I[1])}</b><span class="sub">of ${gbp(I[0])}</span></div><div class="stat"><small>Spent</small><b>${gbp(o[1])}</b><span class="sub">of ${gbp(o[0])}</span></div></div>`;
 
-function createForm() {
-  const ss = ss_();
-  const props = PropertiesService.getScriptProperties();
-  const form = FormApp.create('Log a transaction');
-  form.setDescription(
-    'One entry per transaction. Card purchases: choose the card under "Paid from". ' +
-    'Weekly card payments: category "27.9% card payment", paid from "Current account".'
-  );
-  form.setConfirmationMessage('Logged. Thank you!');
-
-  form.addDateItem().setTitle(Q_DATE).setRequired(true);
-  form.addListItem().setTitle(Q_CATEGORY).setRequired(true);
-  form.addTextItem().setTitle(Q_AMOUNT).setRequired(true)
-    .setValidation(FormApp.createTextValidation().requireNumberGreaterThan(0).build());
-  form.addMultipleChoiceItem().setTitle(Q_PAID).setRequired(true);
-  form.addTextItem().setTitle(Q_DESC);
-
-  props.setProperty('FORM_ID', form.getId());
-  props.setProperty('SHEET_ID', ss.getId());
-  fillChoices_(form);
-
-  ScriptApp.getProjectTriggers()
-    .filter(t => t.getHandlerFunction() === 'handleFormSubmit')
-    .forEach(t => ScriptApp.deleteTrigger(t));
-  ScriptApp.newTrigger('handleFormSubmit').forForm(form).onFormSubmit().create();
-
-  SpreadsheetApp.getUi().alert(
-    'Form created.\n\nOpen it on your phone and add it to your home screen:\n' +
-    form.getPublishedUrl() + '\n\nEdit link (for you only):\n' + form.getEditUrl()
-  );
-}
-
-function refreshForm() {
-  const id = PropertiesService.getScriptProperties().getProperty('FORM_ID');
-  if (!id) { SpreadsheetApp.getUi().alert('No form yet. Run "1. Create transaction form" first.'); return; }
-  fillChoices_(FormApp.openById(id));
-  SpreadsheetApp.getUi().alert('Dropdowns refreshed from your Budget and Lists tabs.');
-}
-
-function showLinks() {
-  const id = PropertiesService.getScriptProperties().getProperty('FORM_ID');
-  if (!id) { SpreadsheetApp.getUi().alert('No form yet. Run "1. Create transaction form" first.'); return; }
-  const form = FormApp.openById(id);
-  SpreadsheetApp.getUi().alert('Live form:\n' + form.getPublishedUrl() + '\n\nEdit:\n' + form.getEditUrl());
-}
-
-function fillChoices_(form) {
-  const cats = getCategories_();
-  const paid = getPaidFrom_();
-  form.getItems().forEach(item => {
-    const title = item.getTitle();
-    if (title === Q_CATEGORY) item.asListItem().setChoiceValues(cats);
-    if (title === Q_PAID) item.asMultipleChoiceItem().setChoiceValues(paid);
+  let h="",g="";
+  D.cats.filter(c=>c[1]!=="C"&&c[1]!=="I").forEach(c=>{
+    const b=c[3],a=A[c[0]]||0;if(!b&&!a)return;
+    if(c[2]!==g){if(g)h+="</div>";g=c[2];h+=`<div class="group">${esc(g)}</div><div class="list">`}
+    const pct=b?Math.min(100,a/b*100):(a?100:0);
+    h+=`<div class="cat-row"><div class="cat-top"><span class="cat-name">${esc(c[0])}</span><span class="cat-nums ${a>b?"over":""}">${gbp(a)} <span class="of">/ ${gbp(b)}</span></span></div><div class="bar"><i style="width:${pct}%" class="${a>b?"over":""}"></i></div></div>`;
   });
-}
+  if(h)h+="</div>";
+  $("bl").innerHTML=h||'<div class="empty">No spending yet</div>';
+  $("bs").innerHTML=D.cats.filter(c=>c[1]!=="C").map(c=>`<div class="row"><span class="title">${esc(c[0])}</span><input type="number" step="0.01" data-b="${esc(c[0])}" value="${c[3]}"></div>`).join("");
 
-function handleFormSubmit(e) {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(30000);
-  try {
-    const ssId = PropertiesService.getScriptProperties().getProperty('SHEET_ID');
-    const sh = SpreadsheetApp.openById(ssId).getSheetByName(TX_SHEET);
-
-    const r = {};
-    e.response.getItemResponses().forEach(ir => { r[ir.getItem().getTitle()] = ir.getResponse(); });
-
-    const parts = String(r[Q_DATE]).split('-').map(Number);
-    // Written as a plain date number so time zones cannot shift the day
-    const serial = Math.round((Date.UTC(parts[0], parts[1] - 1, parts[2]) - Date.UTC(1899, 11, 30)) / 86400000);
-    const amount = parseFloat(String(r[Q_AMOUNT]).replace(/[£,\s]/g, ''));
-
-    const colA = sh.getRange(FIRST_ROW, 1, LAST_ROW - FIRST_ROW + 1, 1).getValues();
-    let row = -1;
-    for (let i = 0; i < colA.length; i++) {
-      if (colA[i][0] === '' || colA[i][0] === null) { row = FIRST_ROW + i; break; }
-    }
-    if (row === -1) throw new Error('Transactions tab is full. Copy the formulas in columns F-G further down.');
-
-    sh.getRange(row, 1, 1, 5).setValues([[serial, r[Q_CATEGORY], r[Q_DESC] || '', amount, r[Q_PAID]]]);
-    sh.getRange(row, 1).setNumberFormat('dd mmm yyyy');
-    sh.getRange(row, 8).setValue(new Date());
-  } finally {
-    lock.releaseLock();
-  }
-}
-
-/* ---------- Web app: the app reads and writes this same spreadsheet ---------- */
-function ss_() {
-  const id = PropertiesService.getScriptProperties().getProperty('SHEET_ID');
-  return id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActive();
-}
-// Secret key the app must send. Change it to your own long random string (20+ characters)
-// and keep it private. Do not share it.
-const APP_KEY = 'CHANGE_ME_TO_A_LONG_RANDOM_STRING';
-
-function doGet() {
-  return ContentService.createTextOutput('Budget API').setMimeType(ContentService.MimeType.TEXT);
-}
-function doPost(e) {
-  let out;
-  try {
-    const req = JSON.parse(e.postData.contents);
-    if (!APP_KEY || APP_KEY === 'CHANGE_ME_TO_A_LONG_RANDOM_STRING' || req.key !== APP_KEY) throw new Error('Not authorised');
-    const a = req.args || [];
-    if (req.action === 'appData') out = { ok: true, data: appData() };
-    else if (req.action === 'addTx') { addTx(a[0]); out = { ok: true }; }
-    else if (req.action === 'deleteTx') { deleteTx(Number(a[0])); out = { ok: true }; }
-    else if (req.action === 'setBudget') { setBudget(a[0], a[1]); out = { ok: true }; }
-    else if (req.action === 'updateTx') { updateTx(Number(a[0]), a[1], a[2]); out = { ok: true }; }
-    else throw new Error('Unknown action');
-  } catch (err) {
-    out = { ok: false, error: String(err.message || err) };
-  }
-  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
-}
-function dump_(name, rng) { const s = ss_().getSheetByName(name); return s ? s.getRange(rng).getDisplayValues() : []; }
-function appData() {
-  const ss = ss_(), b = ss.getSheetByName(BUDGET_SHEET), t = ss.getSheetByName(TX_SHEET);
-  const cats = [], bv = b.getRange(FIRST_ROW, 1, 200, 4).getValues();
-  for (let i = 0; i < bv.length && String(bv[i][0]).trim(); i++) cats.push([bv[i][0], bv[i][1], bv[i][2], Number(bv[i][3]) || 0]);
-  const tz = ss.getSpreadsheetTimeZone(), txs = [];
-  t.getRange(FIRST_ROW, 1, LAST_ROW - FIRST_ROW + 1, 10).getValues().forEach((r, i) => {
-    if (r[0] instanceof Date && r[3] !== '') txs.push({ r: FIRST_ROW + i, d: Utilities.formatDate(r[0], tz, 'yyyy-MM-dd'), c: r[1], n: r[2], a: Number(r[3]), p: r[4], m: String(r[9] || '') });
+  const Y={},M=Array(12).fill(0),Mi=Array(12).fill(0);
+  D.txs.filter(t=>t.d.slice(0,4)===ym).forEach(t=>{
+    const c=D.cats.find(x=>x[0]===t.c);if(!c)return;
+    Y[t.c]=(Y[t.c]||0)+t.a;const m=+t.d.slice(5,7)-1;
+    if(c[1]==="I")Mi[m]+=t.a;else if(c[1]!=="C"&&t.p!=="Provisions account")M[m]+=t.a;
   });
-  return { cats: cats, paid: getPaidFrom_(), txs: txs, debts: dump_('Debts', 'A3:B50'), prov: dump_('Provisions', 'A5:E15') };
-}
-function addTx(o) {
-  const lock = LockService.getScriptLock(); lock.waitLock(30000);
-  try {
-    const sh = ss_().getSheetByName(TX_SHEET);
-    const col = sh.getRange(FIRST_ROW, 1, LAST_ROW - FIRST_ROW + 1, 1).getValues();
-    let row = -1;
-    for (let i = 0; i < col.length; i++) { if (col[i][0] === '' || col[i][0] === null) { row = FIRST_ROW + i; break; } }
-    if (row < 0) throw new Error('Transactions tab is full');
-    const p = o.d.split('-').map(Number);
-    const serial = Math.round((Date.UTC(p[0], p[1] - 1, p[2]) - Date.UTC(1899, 11, 30)) / 86400000);
-    sh.getRange(row, 1, 1, 5).setValues([[serial, o.c, o.n || '', Number(o.a), o.p]]);
-    sh.getRange(row, 1).setNumberFormat('dd mmm yyyy');
-    sh.getRange(row, 8).setValue(new Date());
-    sh.getRange(row, 10).setValue(o.m || '');
-    if (!sh.getRange(5, 10).getValue()) sh.getRange(5, 10).setValue('Merchant');
-  } finally { lock.releaseLock(); }
-}
-function updateTx(r, o, orig) {
-  const lock = LockService.getScriptLock(); lock.waitLock(30000);
-  try {
-    const ss = ss_(), sh = ss.getSheetByName(TX_SHEET), tz = ss.getSpreadsheetTimeZone();
-    if (r < FIRST_ROW || r > LAST_ROW) throw new Error('Bad row');
-    const cur = sh.getRange(r, 1, 1, 5).getValues()[0];
-    const curDate = cur[0] instanceof Date ? Utilities.formatDate(cur[0], tz, 'yyyy-MM-dd') : '';
-    if (curDate !== orig.d || String(cur[1]) !== orig.c || Number(cur[3]) !== Number(orig.a)) throw new Error('This transaction has changed. Refresh and try again.');
-    const p = o.d.split('-').map(Number);
-    const serial = Math.round((Date.UTC(p[0], p[1] - 1, p[2]) - Date.UTC(1899, 11, 30)) / 86400000);
-    sh.getRange(r, 1, 1, 5).setValues([[serial, o.c, o.n || '', Number(o.a), o.p]]);
-    sh.getRange(r, 1).setNumberFormat('dd mmm yyyy');
-    sh.getRange(r, 8).setValue(new Date());
-    sh.getRange(r, 10).setValue(o.m || '');
-  } finally { lock.releaseLock(); }
-}
-function deleteTx(r) { const sh = ss_().getSheetByName(TX_SHEET); sh.getRange(r, 1, 1, 5).clearContent(); sh.getRange(r, 10).clearContent(); }
-function setBudget(name, amt) {
-  const b = ss_().getSheetByName(BUDGET_SHEET), v = b.getRange(FIRST_ROW, 1, 200, 1).getValues();
-  for (let i = 0; i < v.length; i++) if (v[i][0] === name) { b.getRange(FIRST_ROW + i, 4).setValue(Number(amt)); return; }
+  const mn=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  let y=`<div class="section-label">By month</div><div class="list">`+mn.map((m,i)=>`<div class="row"><span class="title">${m}</span><span class="meta">In ${gbp(Mi[i])} · Out ${gbp(M[i])}</span></div>`).join("")+`</div><div class="section-label">By category</div><div class="list">`;
+  D.cats.forEach(c=>{if(!Y[c[0]]||c[1]==="C")return;y+=`<div class="row"><span class="title">${esc(c[0])}</span><span class="amt">${gbp(Y[c[0]])}</span></div>`});
+  $("yl").innerHTML=y+"</div>";
+
+  // Same rows, same order as the plain list. Only change: a new card starts at each heading on the Debts tab.
+  const dcards=[];let dcur=null;
+  D.debts.forEach(r=>{
+    const l=String(r[0]||"").trim(),v=r[1]==null?"":String(r[1]).trim();
+    if(!l)return;
+    if(v===""){if(l===l.toUpperCase()&&/[A-Z]/.test(l)&&l.length<60){dcur={title:l,rows:[]};dcards.push(dcur)}return}
+    if(!dcur){dcur={title:"Debts & savings",rows:[]};dcards.push(dcur)}
+    dcur.rows.push([l,v]);
+  });
+  const shown=dcards.filter(c=>c.rows.length);
+  $("dl").innerHTML=shown.length?shown.map(c=>`<div class="debt-card"><div class="debt-head">${esc(c.title)}</div>${c.rows.map(([l,v])=>`<div class="row"><span class="title">${esc(l)}</span><span class="amt">${esc(v)}</span></div>`).join("")}</div>`).join(""):'<div class="empty">No debt data</div>';
+  const pr=D.prov.filter(r=>r[0]&&r[4]);
+  $("pl").innerHTML=pr.length?pr.map(r=>`<div class="row"><span class="title">${esc(r[0])}</span><span class="amt">${esc(r[4])}</span></div>`).join(""):'<div class="empty">No provisions data</div>';
+  updatePig();
 }
 
-/* Optional, run once from the editor: fills an empty Merchant cell with that row's Description,
-   so your older transactions give the app something to suggest. Review the results afterwards. */
-function copyDescriptionToMerchant() {
-  const sh = ss_().getSheetByName(TX_SHEET), n = LAST_ROW - FIRST_ROW + 1;
-  const desc = sh.getRange(FIRST_ROW, 3, n, 1).getValues(), mer = sh.getRange(FIRST_ROW, 10, n, 1).getValues();
-  const out = mer.map((m, i) => [m[0] === '' ? desc[i][0] : m[0]]);
-  sh.getRange(FIRST_ROW, 10, n, 1).setValues(out);
-  if (!sh.getRange(5, 10).getValue()) sh.getRange(5, 10).setValue('Merchant');
+const num=v=>parseFloat(String(v==null?"":v).replace(/[^0-9.\-]/g,""))||0;
+function updatePig(){
+  let sec="",ef=null;const cards=[];
+  D.debts.forEach(r=>{const l=String(r[0]||"").trim(),v=r[1]==null?"":String(r[1]).trim();
+    if(v===""&&l===l.toUpperCase()&&/[A-Z]/.test(l)){sec=l;return}
+    if(/^estimated balance now$/i.test(l)&&/CARD/.test(sec))cards.push({n:/27\.9/.test(sec)?"27.9% card":/HSBC/.test(sec)?"HSBC card":sec,b:num(v)});
+    if(/^emergency fund$/i.test(l))ef=num(v)});
+  if(!cards.length&&ef===null)return;
+  const g=parseFloat(localStorage.getItem("ef-goal")),G=isNaN(g)?2574:g,over=cards.filter(c=>c.b>500);
+  const st=over.length?"angry":(ef!==null&&G>0&&ef>=G?"happy":"normal");
+  const T={angry:["Card debt to clear","Over £500: "+over.map(c=>c.n+" "+gbp(c.b)).join(", ")+"."],
+    normal:["Cards under control","No card is over £500. Emergency fund "+gbp(ef||0)+" of "+gbp(G)+"."],
+    happy:["Debt-free and funded","No card over £500, and your emergency fund has reached "+gbp(G)+"."]};
+  $("pigHero").src=$("pigMini").src="pig-"+st+".png";
+  $("pigTitle").textContent=T[st][0];$("pigSub").textContent=T[st][1];
+  document.querySelectorAll('link[rel="apple-touch-icon"],link[rel="icon"]').forEach(l=>l.href="icon-"+st+".png");
+  if(document.activeElement!==$("efGoal"))$("efGoal").value=G;
 }
+$("efGoal").onchange=()=>{localStorage.setItem("ef-goal",String(parseFloat($("efGoal").value)||0));updatePig()};
+$("pigMini").onclick=()=>document.querySelector('nav button[data-t="dbt"]').click();
+function suggest(id,box){
+  const q=$(id).value.trim().toLowerCase(),el=$(box);
+  if(!q){el.innerHTML="";el.style.display="none";return}
+  const cnt={};D.txs.forEach(t=>{const k=(t.m||"").trim();if(k)cnt[k]=(cnt[k]||0)+1});
+  const sw=k=>k.toLowerCase().startsWith(q)?0:1;
+  const list=Object.keys(cnt).filter(k=>k.toLowerCase().includes(q)&&k.toLowerCase()!==q).sort((a,b)=>sw(a)-sw(b)||cnt[b]-cnt[a]||a.localeCompare(b)).slice(0,6);
+  el.innerHTML=list.map(k=>`<button type="button" class="chip" data-pick="${esc(k)}">${esc(k)}</button>`).join("");
+  el.style.display=list.length?"flex":"none";
+}
+[["m","msugg"],["em","emsugg"]].forEach(([i,b])=>{$(i).addEventListener("input",()=>suggest(i,b));$(i).addEventListener("blur",()=>setTimeout(()=>{$(b).style.display="none"},250));$(i).addEventListener("focus",()=>suggest(i,b))});
+document.addEventListener("click",e=>{const pk=e.target.closest("[data-pick]");if(!pk)return;const box=pk.parentElement;$(box.dataset.for).value=pk.dataset.pick;box.style.display="none";box.innerHTML=""});
+document.addEventListener("click",e=>{
+  if(Date.now()-editAt<500)return;
+  const t=e.target.closest("[data-t],[data-del]")||e.target;
+  if(t.dataset&&t.dataset.t){
+    document.querySelectorAll(".t,nav button").forEach(x=>x.classList.remove("on"));
+    $(t.dataset.t).classList.add("on");
+    document.querySelector(`nav button[data-t="${t.dataset.t}"]`).classList.add("on");
+    $("pageTitle").textContent=t.dataset.title||"Budget";render();
+  }
+  if(t.dataset&&t.dataset.del&&confirm("Delete this transaction?"))api("deleteTx",+t.dataset.del).then(load).catch(fail);
+});
+document.addEventListener("change",e=>{
+  const t=e.target;
+  if(t.dataset.b!==undefined){const c=D.cats.find(x=>x[0]===t.dataset.b);c[3]=parseFloat(t.value)||0;render();api("setBudget",c[0],c[3]).catch(fail)}
+  else if(["lm","bm","ym"].includes(t.id))render();
+});
+$("save").onclick=()=>{
+  const a=parseFloat($("a").value);
+  if(!$("d").value||!(a>0)){$("msg").textContent="Enter a date and amount";$("msg").className="msg err";return}
+  $("msg").textContent="Saving…";$("msg").className="msg";
+  api("addTx",{d:$("d").value,c:$("c").value,m:$("m").value.trim(),n:$("n").value.trim(),a:a,p:$("p").value}).then(()=>{
+    $("a").value=$("n").value=$("m").value="";$("msugg").style.display="none";$("msg").textContent="Saved";$("msg").className="msg ok";
+    setTimeout(()=>{$("msg").textContent=""},2000);load();
+  }).catch(e=>{$("msg").textContent="";fail(e)});
+};
+$("sc").onclick=()=>{
+  const u=$("su").value.trim(),k=$("sk").value.trim();
+  if(!/^https:\/\/script\.google\.com\/.+\/exec$/.test(u)||!k){$("sm").textContent="Enter the link ending in /exec and your key";$("sm").className="msg err";return}
+  conn={url:u,key:k};localStorage.setItem(LS,JSON.stringify(conn));showApp();load();
+};
+$("disc").onclick=()=>{if(confirm("Disconnect this device?")){localStorage.removeItem(LS);location.reload()}};
+let editRow=null,editOrig=null,editAt=0,lpT=null;
+const goLog=()=>{$("log").classList.add("pop");document.querySelector('nav button[data-t="log"]').click();setTimeout(()=>$("log").classList.remove("pop"),450)};
+function openEdit(row){
+  const t=D.txs.find(x=>x.r===row);if(!t)return;
+  editRow=row;editAt=Date.now();editOrig={d:t.d,c:t.c,a:t.a};
+  $("ec").innerHTML=$("c").innerHTML;$("ep").innerHTML=$("p").innerHTML;
+  if(![...$("ec").options].some(o=>o.value===t.c))$("ec").insertAdjacentHTML("afterbegin",`<option>${esc(t.c)}</option>`);
+  if(![...$("ep").options].some(o=>o.value===t.p))$("ep").insertAdjacentHTML("afterbegin",`<option>${esc(t.p)}</option>`);
+  $("ed").value=t.d;$("ec").value=t.c;$("ea").value=t.a;$("ep").value=t.p;$("en").value=t.n||"";$("em").value=t.m||"";$("emsugg").style.display="none";$("emsg").textContent="";
+  document.querySelectorAll(".t,nav button").forEach(x=>x.classList.remove("on"));
+  $("edit").classList.add("on","push");document.querySelector('nav button[data-t="log"]').classList.add("on");$("pageTitle").textContent="Edit";
+}
+let lpRow=null,menuRow=null,menuEl=null,menuAt=0;
+const lpStart=e=>{const r=e.target.closest("[data-edit]");if(!r||e.target.closest(".del"))return;clearTimeout(lpT);lpRow=r;r.classList.add("pressing");
+  lpT=setTimeout(()=>{lpT=null;if(navigator.vibrate)navigator.vibrate(15);openMenu(r,+r.dataset.edit)},450)};
+const lpEnd=()=>{clearTimeout(lpT);lpT=null;if(lpRow)lpRow.classList.remove("pressing")};
+function openMenu(rowEl,row){
+  menuRow=row;menuEl=rowEl;menuAt=Date.now();editAt=Date.now();
+  if(window.getSelection)getSelection().removeAllRanges();if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
+  rowEl.classList.remove("pressing");rowEl.classList.add("held");
+  const m=$("menu");$("menuwrap").classList.add("on");
+  const rc=rowEl.getBoundingClientRect(),mh=m.offsetHeight||100;
+  let top=rc.bottom+6;if(top+mh>innerHeight-90)top=Math.max(12,rc.top-mh-6);
+  m.style.left=Math.min(innerWidth-212,Math.max(12,rc.right-212))+"px";m.style.top=top+"px";
+}
+function closeMenu(){$("menuwrap").classList.remove("on");if(menuEl)menuEl.classList.remove("held");menuEl=null}
+$("menuwrap").addEventListener("click",e=>{
+  if(Date.now()-menuAt<450)return;
+  const b=e.target.closest("[data-act]"),row=menuRow;closeMenu();
+  if(!b)return;
+  if(b.dataset.act==="edit")openEdit(row);
+  else if(confirm("Delete this transaction?"))api("deleteTx",row).then(load).catch(fail);
+});
+document.addEventListener("touchstart",lpStart,{passive:true});document.addEventListener("mousedown",lpStart);
+["touchend","touchmove","touchcancel","mouseup"].forEach(ev=>document.addEventListener(ev,lpEnd,{passive:true}));
+document.addEventListener("selectstart",e=>{const n=e.target.nodeType===3?e.target.parentElement:e.target;if(n&&n.closest&&(n.closest("#log")||n.closest("#menuwrap")))e.preventDefault()});
+document.addEventListener("contextmenu",e=>{if(e.target.closest("[data-edit]"))e.preventDefault()});
+$("ecancel").onclick=()=>{editRow=null;goLog()};
+$("eupdate").onclick=()=>{
+  const a=parseFloat($("ea").value);
+  if(!$("ed").value||!(a>0)){$("emsg").textContent="Enter a date and amount";$("emsg").className="msg err";return}
+  $("emsg").textContent="Saving…";$("emsg").className="msg";
+  api("updateTx",editRow,{d:$("ed").value,c:$("ec").value,m:$("em").value.trim(),n:$("en").value.trim(),a:a,p:$("ep").value},editOrig)
+    .then(()=>{editRow=null;load();goLog()}).catch(e=>{$("emsg").textContent="";fail(e)});
+};
+$("rf").onclick=load;$("d").value=today;
+(()=>{
+  const mn=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"],o=[];
+  for(let y=2026;y<=2028;y++)mn.forEach((m,i)=>o.push(`<option value="${y}-${String(i+1).padStart(2,"0")}">${m} ${y}</option>`));
+  $("lm").innerHTML=$("bm").innerHTML=o.join("");
+  $("ym").innerHTML=[2026,2027,2028].map(y=>`<option>${y}</option>`).join("");
+  $("lm").value=$("bm").value=today.slice(0,7);$("ym").value=today.slice(0,4);
+})();
+if(conn&&conn.url&&conn.key){showApp();load()}else showSetup();
+</script>
+</body>
+</html>
